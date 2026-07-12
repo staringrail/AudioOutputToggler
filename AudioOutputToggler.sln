@@ -1,0 +1,25 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.14.37301.10 d17.14
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AudioOutputToggler", "AudioOutputToggler\AudioOutputToggler.csproj", "{B7750FFF-2585-4BF9-8A0E-1A9267DD221E}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{B7750FFF-2585-4BF9-8A0E-1A9267DD221E}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{B7750FFF-2585-4BF9-8A0E-1A9267DD221E}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{B7750FFF-2585-4BF9-8A0E-1A9267DD221E}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{B7750FFF-2585-4BF9-8A0E-1A9267DD221E}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ExtensibilityGlobals) = postSolution
+		SolutionGuid = {CEBD8204-1745-4B62-A8B2-EF7DA3F134FA}
+	EndGlobalSection
+EndGlobal
