@@ -12,19 +12,19 @@ namespace AudioOutputToggler
         private NotifyIcon _trayIcon;
         private ContextMenuStrip _trayMenu;
         private MMDeviceEnumerator _deviceEnumerator;
+        private System.Windows.Forms.Timer _volumeCheckTimer;
 
         public Form1()
         {
             InitializeComponent();
 
-            // Initialize the CoreAudio enumerator
+            // Initialize CoreAudio enumerator
             _deviceEnumerator = new MMDeviceEnumerator(Guid.NewGuid());
 
             _trayMenu = new ContextMenuStrip();
-
             _trayMenu.Items.Add("Loading...");
 
-            // Recalculate menu items before it pops open
+            // Recalculate menu items before opening
             _trayMenu.Opening += (sender, e) => BuildTrayMenu();
 
             _trayIcon = new NotifyIcon
@@ -35,15 +35,50 @@ namespace AudioOutputToggler
                 Visible = true
             };
 
-            // Hide the main window form completely from the user
+            // Hide main window form
             this.WindowState = FormWindowState.Minimized;
             this.ShowInTaskbar = false;
+
+            // Start passive background mic level enforcement
+            InitializeVolumeTimer();
+        }
+
+        private void InitializeVolumeTimer()
+        {
+            _volumeCheckTimer = new System.Windows.Forms.Timer();
+            _volumeCheckTimer.Interval = 5000; // Run every 5 seconds
+            _volumeCheckTimer.Tick += EnforceDefaultMicrophoneVolume;
+            _volumeCheckTimer.Start();
+
+            // Run an immediate check on startup
+            EnforceDefaultMicrophoneVolume(this, EventArgs.Empty);
+        }
+
+        private void EnforceDefaultMicrophoneVolume(object sender, EventArgs e)
+        {
+            try
+            {
+                // Capture fetches input (microphone) devices
+                MMDevice currentMic = _deviceEnumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications);
+
+                if (currentMic != null)
+                {
+                    // MasterVolumeLevelScalar ranges from 0.0f (0%) to 1.0f (100%)
+                    if (currentMic.AudioEndpointVolume.MasterVolumeLevelScalar < 1.0f)
+                    {
+                        currentMic.AudioEndpointVolume.MasterVolumeLevelScalar = 1.0f;
+                    }
+                }
+            }
+            catch
+            {
+                /* Safe fallback if no microphone is plugged in */
+            }
         }
 
         protected override void OnLoad(EventArgs e)
         {
             base.OnLoad(e);
-            // Hide the window completely before it can paint on screen
             this.Visible = false;
         }
 
@@ -55,7 +90,6 @@ namespace AudioOutputToggler
             try
             {
                 IntPtr[] smallIcons = new IntPtr[1];
-                // Index 168 in shell32.dll is usually the classic Windows volume/speaker icon
                 ExtractIconEx("shell32.dll", 168, null, smallIcons, 1);
 
                 if (smallIcons[0] != IntPtr.Zero)
@@ -63,29 +97,49 @@ namespace AudioOutputToggler
                     return Icon.FromHandle(smallIcons[0]);
                 }
             }
-            catch { /* Fallback to default if something fails */ }
+            catch { /* Fallback */ }
 
             return SystemIcons.Application;
         }
 
-
         private void BuildTrayMenu()
         {
-            // Clear the previous items so we don't just stack duplicate lines forever
             _trayMenu.Items.Clear();
 
-            // 1. Get the single device that Windows currently considers the true system default
-            MMDevice currentDefault = null;
+            // 1. Microphone Volume Header Section
             try
             {
-                currentDefault = _deviceEnumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Console);
+                MMDevice currentMic = _deviceEnumerator.GetDefaultAudioEndpoint(DataFlow.Capture, Role.Communications);
+                if (currentMic != null)
+                {
+                    int currentVol = (int)(currentMic.AudioEndpointVolume.MasterVolumeLevelScalar * 100);
+
+                    ToolStripMenuItem micHeader = new ToolStripMenuItem($"Mic: {currentMic.DeviceFriendlyName} ({currentVol}%)")
+                    {
+                        Enabled = false // Disabled so it serves as a non-clickable status label
+                    };
+                    _trayMenu.Items.Add(micHeader);
+                    _trayMenu.Items.Add(new ToolStripSeparator());
+                }
             }
             catch
             {
-                /* No default device found or active */
+                ToolStripMenuItem micHeader = new ToolStripMenuItem("Mic: None Detected") { Enabled = false };
+                _trayMenu.Items.Add(micHeader);
+                _trayMenu.Items.Add(new ToolStripSeparator());
             }
 
-            // 2. Fetch all active playback devices
+            // 2. Original Playback Output Toggler Logic
+            MMDevice currentDefaultOutput = null;
+            try
+            {
+                currentDefaultOutput = _deviceEnumerator.GetDefaultAudioEndpoint(DataFlow.Render, Role.Console);
+            }
+            catch
+            {
+                /* No active output device found */
+            }
+
             MMDeviceCollection devices = _deviceEnumerator.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active);
 
             foreach (var device in devices)
@@ -93,8 +147,7 @@ namespace AudioOutputToggler
                 ToolStripMenuItem item = new ToolStripMenuItem(device.DeviceFriendlyName);
                 item.Click += (sender, e) => SwitchAudioDevice(device);
 
-                // If this device's unique hardware ID matches the system default ID, check it!
-                if (currentDefault != null && device.ID == currentDefault.ID)
+                if (currentDefaultOutput != null && device.ID == currentDefaultOutput.ID)
                 {
                     item.Checked = true;
                 }
@@ -102,10 +155,12 @@ namespace AudioOutputToggler
                 _trayMenu.Items.Add(item);
             }
 
-            // 3. Add our classic separator and Quit actions
+            // 3. Quit Option
             _trayMenu.Items.Add(new ToolStripSeparator());
             ToolStripMenuItem quitItem = new ToolStripMenuItem("Quit", null, (sender, e) =>
             {
+                _volumeCheckTimer?.Stop();
+                _volumeCheckTimer?.Dispose();
                 _trayIcon?.Dispose();
                 Application.Exit();
             });
